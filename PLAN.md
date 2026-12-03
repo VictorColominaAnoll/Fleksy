@@ -141,9 +141,24 @@ Tareas:
 - **Las particularidades de `InputConnection`:** algunas apps se comportan raro al reemplazar texto. Se mitiga probando pronto en las apps que más usas.
 - **Las restricciones de Android** sobre los IME (por ejemplo, que el sistema cierre el servicio). Se mitiga manteniendo el servicio ligero y cargando el diccionario de forma perezosa.
 
-## Preguntas abiertas
+## Decisiones tomadas (respuestas)
 
-1. ¿Qué idiomas necesitas: solo español, o español e inglés, o también catalán?
-2. ¿Qué gestos y funciones de Fleksy recuerdas como imprescindibles?
-3. ¿Usabas la barra de sugerencias, o escribías "a ciegas" solo con los swipes?
-4. ¿Qué versión de Android tiene tu móvil?
+| Pregunta | Respuesta | Consecuencia |
+|---|---|---|
+| Idiomas | Español, catalán e inglés | Tres diccionarios y una tecla de idioma (ES/CA/EN). Fila 2 con `ñ` (ES) o `ç` (CA) |
+| Lo imprescindible | Borrar deslizando a la izquierda y la distribución de las teclas | El swipe ← borra palabras y repite si mantienes el dedo. El layout está definido como datos (`engine/.../KeyboardLayout.kt`) para clavarlo |
+| Cómo escribías | A toques, usando la barra de sugerencias | Sin escritura deslizada (glide). La barra de sugerencias siempre visible |
+| Android | 16 | `targetSdk 36`, `minSdk 30` |
+
+## Estado
+
+- [x] Fase 0: proyecto Gradle con dos módulos (`engine` en Kotlin puro, `app` Android) y wrapper.
+- [x] Fase 1 (código escrito): servicio IME, layouts ES/CA/EN + símbolos, mayúsculas (doble toque = bloqueo), borrar con repetición, intro según el campo, popup de acentos, vibración y sonido, ajustes y asistente de activación.
+- [x] Fase 2 (código escrito): gestos ← → ↑ ↓, punto con doble espacio o doble swipe, escritura con varios dedos a la vez.
+- [x] Fase 3 (primera versión): decodificador espacial + frecuencias con tolerancia a una letra de más o de menos y acentos automáticos. ~1 ms por palabra; tests con los diccionarios reales.
+- [x] Fase 4 (básico): aprende las palabras que usas y añade palabras nuevas con swipe ↑.
+- [ ] Probar en el móvil y ajustar la sensación (umbral de swipe, tamaños, pesos de la corrección).
+- [ ] Clavar la distribución de teclas de Fleksy (pendiente: una captura de pantalla).
+- [ ] Contracciones del inglés (*don't*, *I'm*) y palabras catalanas con `l·l` (*col·legi*), que no están en las listas de frecuencias.
+- [ ] Bigramas (contexto de la palabra anterior).
+- [ ] Fases 5 y 6.
