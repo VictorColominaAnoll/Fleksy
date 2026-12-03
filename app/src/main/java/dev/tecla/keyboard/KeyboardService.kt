@@ -90,10 +90,13 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener, SuggestionB
             setBackgroundColor(theme.background)
             addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(keys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            // Keep the keys above the navigation bar (Android 15+ draws apps edge to edge).
+            // Keep the keys clear of the system bar at the bottom (Android 15+ draws the keyboard
+            // edge to edge). With gesture navigation the bar with the "hide keyboard" and "switch
+            // keyboard" buttons is drawn inside the keyboard window and is reported as a caption
+            // bar inset, not as a navigation bar one, so both are taken into account.
             setOnApplyWindowInsetsListener { v, insets ->
-                val bottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-                v.setPadding(0, 0, 0, bottom)
+                val bars = insets.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.captionBar())
+                v.setPadding(bars.left, 0, bars.right, bars.bottom)
                 insets
             }
         }
