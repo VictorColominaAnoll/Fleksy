@@ -63,7 +63,10 @@ class SetupActivity : Activity() {
                 "• Deslizar ← : borrar la palabra (mantén para seguir borrando)\n" +
                 "• Deslizar ↓ / ↑ : siguiente / anterior sugerencia\n" +
                 "• Deslizar ↑ sobre lo que escribiste: añadirlo al diccionario\n" +
-                "• Mantener una tecla: acentos (á, à, ç, ñ, l·l…)"
+                "• Deslizar ↓ / ↑ tras un signo: cambiarlo (. , ? ! : ;)\n" +
+                "• Deslizar ← / → sobre la barra espaciadora: cambiar de idioma\n" +
+                "• Mantener una tecla: acentos (á, à, ç, ñ, l·l…); mantener «.»: más signos\n" +
+                "• ••• arriba a la izquierda: estos ajustes"
         ))
 
         content.addView(header("Idiomas"))
@@ -81,7 +84,7 @@ class SetupActivity : Activity() {
                 }
             })
         }
-        content.addView(text("La tecla de idioma (ES/CA/EN) cambia entre los idiomas activados."))
+        content.addView(text("Desliza sobre la barra espaciadora para cambiar entre los idiomas activados."))
 
         content.addView(header("Opciones"))
         content.addView(checkBox("Autocorrección", prefs.autocorrect) { prefs.autocorrect = it })
@@ -98,6 +101,19 @@ class SetupActivity : Activity() {
                     text = size.label
                     isChecked = prefs.size == size
                     setOnCheckedChangeListener { _, checked -> if (checked) prefs.size = size }
+                })
+            }
+        })
+
+        content.addView(header("Tema"))
+        content.addView(RadioGroup(this).apply {
+            orientation = RadioGroup.HORIZONTAL
+            for (mode in ThemeMode.entries) {
+                addView(RadioButton(this@SetupActivity).apply {
+                    id = View.generateViewId()
+                    text = mode.label
+                    isChecked = prefs.theme == mode
+                    setOnCheckedChangeListener { _, checked -> if (checked) prefs.theme = mode }
                 })
             }
         })

@@ -4,42 +4,52 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 
-/** Keyboard colors. Follows the system light/dark mode. */
+enum class ThemeMode(val label: String) { LIGHT("Claro"), DARK("Oscuro"), SYSTEM("Como el sistema") }
+
+/**
+ * Keyboard colors. The light theme copies Fleksy: white background, no key shapes, a light grey
+ * band behind every other row, dark indigo letters and a turquoise bubble on the pressed key.
+ */
 data class KeyboardTheme(
     val background: Int,
-    val key: Int,
-    val specialKey: Int,
-    val pressedKey: Int,
+    /** Light band behind the 2nd row and the space bar. */
+    val band: Int,
     val text: Int,
+    /** Inactive things: other languages, shift off, delete key. */
     val secondaryText: Int,
+    /** Bubble behind the pressed key. */
+    val bubble: Int,
+    /** Suggestion pills and the long-press popup. */
+    val pill: Int,
     val accent: Int,
-    val popup: Int,
 ) {
     companion object {
-        private val DARK = KeyboardTheme(
-            background = Color.parseColor("#1B1B1F"),
-            key = Color.parseColor("#3A3A40"),
-            specialKey = Color.parseColor("#2A2A2F"),
-            pressedKey = Color.parseColor("#55555D"),
-            text = Color.parseColor("#F2F2F2"),
-            secondaryText = Color.parseColor("#A0A0A8"),
-            accent = Color.parseColor("#4FC3F7"),
-            popup = Color.parseColor("#4A4A52"),
-        )
         private val LIGHT = KeyboardTheme(
-            background = Color.parseColor("#E4E5EA"),
-            key = Color.parseColor("#FFFFFF"),
-            specialKey = Color.parseColor("#C9CBD3"),
-            pressedKey = Color.parseColor("#B0B3BD"),
-            text = Color.parseColor("#1B1B1F"),
-            secondaryText = Color.parseColor("#5F6068"),
-            accent = Color.parseColor("#0277BD"),
-            popup = Color.parseColor("#FFFFFF"),
+            background = Color.parseColor("#FFFFFF"),
+            band = Color.parseColor("#F7F7FA"),
+            text = Color.parseColor("#2E2A5C"),
+            secondaryText = Color.parseColor("#A9A7C0"),
+            bubble = Color.parseColor("#CFEFEC"),
+            pill = Color.parseColor("#E3E3EC"),
+            accent = Color.parseColor("#2E2A5C"),
+        )
+        private val DARK = KeyboardTheme(
+            background = Color.parseColor("#1C1B22"),
+            band = Color.parseColor("#25242C"),
+            text = Color.parseColor("#ECEBF5"),
+            secondaryText = Color.parseColor("#7E7C93"),
+            bubble = Color.parseColor("#2C5B58"),
+            pill = Color.parseColor("#363540"),
+            accent = Color.parseColor("#ECEBF5"),
         )
 
-        fun from(context: Context): KeyboardTheme {
-            val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            return if (night == Configuration.UI_MODE_NIGHT_YES) DARK else LIGHT
+        fun from(context: Context, mode: ThemeMode): KeyboardTheme = when (mode) {
+            ThemeMode.LIGHT -> LIGHT
+            ThemeMode.DARK -> DARK
+            ThemeMode.SYSTEM -> {
+                val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                if (night == Configuration.UI_MODE_NIGHT_YES) DARK else LIGHT
+            }
         }
     }
 }

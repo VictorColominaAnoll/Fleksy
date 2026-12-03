@@ -13,7 +13,16 @@ enum class Language(val code: String, val displayName: String, val shortLabel: S
     }
 }
 
-enum class KeyType { CHAR, SHIFT, DELETE, SPACE, ENTER, SYMBOLS, LETTERS, LANGUAGE }
+enum class KeyType {
+    CHAR, SHIFT, DELETE, SPACE, ENTER,
+    /** Go to the letters page. */
+    LETTERS,
+    /** Go to the first symbols page (digits). */
+    SYMBOLS,
+    /** Go to the second symbols page. */
+    MORE_SYMBOLS,
+    EMOJI, VOICE,
+}
 
 /**
  * A single key. [width] is measured in "key units": a normal letter key is 1.0 wide and
@@ -70,7 +79,11 @@ class KeyboardLayout(val rows: List<Row>, val columns: Float = 10f) {
             ?: placedKeys.minByOrNull { val dx = it.centerX - x; val dy = it.centerY - y; dx * dx + dy * dy }
 }
 
-/** Layout definitions. Kept in data so the key arrangement is easy to tweak. */
+/**
+ * Layout definitions, copied from the Fleksy layout: letters fill the whole width (a row with
+ * fewer keys gets wider keys), shift and delete are as wide as a letter, and the bottom row is
+ * 123 / emoji / space / . / enter. Kept in data so it is easy to tweak.
+ */
 object Layouts {
 
     private fun c(ch: String, alts: List<String> = emptyList(), width: Float = 1f) =
@@ -101,45 +114,83 @@ object Layouts {
         return base.sortedBy { val i = preferred.indexOf(it); if (i < 0) Int.MAX_VALUE else i }
     }
 
-    fun letters(language: Language): KeyboardLayout {
-        fun row(s: String) = s.map { ch -> c(ch.toString(), alternatesFor(ch.toString(), language)) }
-        val row1 = row("qwertyuiop")
-        val row2 = row("asdfghjkl") + when (language) {
-            Language.ES -> listOf(c("ñ"))
-            Language.CA -> listOf(c("ç"))
-            Language.EN -> emptyList()
-        }
-        val row3 = listOf(Key(KeyType.SHIFT, "⇧", width = 1.5f)) +
-            row("zxcvbnm") +
-            listOf(Key(KeyType.DELETE, "⌫", width = 1.5f))
-        val row4 = listOf(
-            Key(KeyType.SYMBOLS, "?123", width = 1.5f),
-            Key(KeyType.LANGUAGE, language.shortLabel),
-            c(",", listOf(";", ":", "'", "\"", "-")),
-            Key(KeyType.SPACE, " ", " ", width = 4f),
-            c(".", listOf("?", "!", "¿", "¡", "…", "@")),
-            Key(KeyType.ENTER, "⏎", "\n", width = 1.5f),
-        )
-        return KeyboardLayout(listOf(Row(row1), Row(row2), Row(row3), Row(row4)))
+    /** Makes every key of the row the same width so the row fills [columns]. */
+    private fun fill(keys: List<Key>, columns: Float = 10f): Row {
+        val w = columns / keys.size
+        return Row(keys.map { it.copy(width = w) })
     }
 
+    private val periodAlternates = listOf(",", "?", "!", "'", "\"", ":", ";", "-", "…", "@")
+
+    private fun bottomRow(second: Key, switchKey: Key) = Row(
+        listOf(
+            switchKey.copy(width = 1.3f),
+            second.copy(width = 1.2f),
+            Key(KeyType.SPACE, " ", " ", width = 5f),
+            c(".", periodAlternates, width = 1.2f),
+            Key(KeyType.ENTER, "⏎", "\n", width = 1.3f),
+        )
+    )
+
+    private val shiftKey = Key(KeyType.SHIFT, "⇧")
+    private val deleteKey = Key(KeyType.DELETE, "⌫")
+
+    fun letters(language: Language): KeyboardLayout {
+        fun row(s: String) = s.map { ch -> c(ch.toString(), alternatesFor(ch.toString(), language)) }
+        val row2 = row("asdfghjkl") + if (language == Language.ES) listOf(c("ñ")) else emptyList()
+        return KeyboardLayout(
+            listOf(
+                fill(row("qwertyuiop")),
+                fill(row2),
+                fill(listOf(shiftKey) + row("zxcvbnm") + listOf(deleteKey)),
+                bottomRow(Key(KeyType.EMOJI, "☺"), Key(KeyType.SYMBOLS, "123")),
+            )
+        )
+    }
+
+    /** First symbols page: digits. */
     fun symbols(): KeyboardLayout {
         fun row(s: String) = s.map { c(it.toString()) }
-        val row1 = "1234567890".map { ch ->
+        val digits = "1234567890".map { ch ->
             c(ch.toString(), when (ch) { '1' -> listOf("¹", "½"); '2' -> listOf("²"); '3' -> listOf("³"); '0' -> listOf("°"); else -> emptyList() })
         }
-        val row2 = row("@#€%&-+()") + listOf(c("/", listOf("\\", "|")))
-        val row3 = listOf(c("*", listOf("^", "~", "`"), width = 1.5f)) +
-            listOf(c("\"", listOf("«", "»", "“", "”")), c("'", listOf("’", "‘")), c(":"), c(";"), c("!", listOf("¡")), c("?", listOf("¿")), c("=", listOf("<", ">", "_"))) +
-            listOf(Key(KeyType.DELETE, "⌫", width = 1.5f))
-        val row4 = listOf(
-            Key(KeyType.LETTERS, "ABC", width = 1.5f),
-            c("$", listOf("£", "¥", "¢")),
-            c(","),
-            Key(KeyType.SPACE, " ", " ", width = 4f),
-            c(".", listOf("…")),
-            Key(KeyType.ENTER, "⏎", "\n", width = 1.5f),
+        return KeyboardLayout(
+            listOf(
+                fill(digits),
+                fill(row("&/:;()-+") + listOf(c("€", listOf("$", "£", "¥", "¢")))),
+                fill(listOf(Key(KeyType.MORE_SYMBOLS, "=\\<")) + row(".,?¿!¡\"#@") + listOf(deleteKey)),
+                bottomRow(Key(KeyType.VOICE, "🎤"), Key(KeyType.LETTERS, "abc")),
+            )
         )
-        return KeyboardLayout(listOf(Row(row1), Row(row2), Row(row3), Row(row4)))
     }
+
+    /** Second symbols page. */
+    fun moreSymbols(): KeyboardLayout {
+        fun row(s: String) = s.map { c(it.toString()) }
+        return KeyboardLayout(
+            listOf(
+                fill(row("~%={}<>^")),
+                fill(row("|\\_[]\$£¥")),
+                fill(listOf(Key(KeyType.SYMBOLS, "123")) + row(".,?*':;·") + listOf(deleteKey)),
+                bottomRow(Key(KeyType.VOICE, "🎤"), Key(KeyType.LETTERS, "abc")),
+            )
+        )
+    }
+
+    private val emojis = listOf(
+        "😂", "❤️", "😍", "🤣", "😊", "🙏", "👍", "😭",
+        "😘", "🥰", "😅", "😁", "😉", "🤔", "🙄", "😎",
+        "👏", "🔥", "🎉", "💪", "👌", "😢", "😡", "🤗",
+    )
+
+    fun emoji(): KeyboardLayout = KeyboardLayout(
+        emojis.chunked(8).map { fill(it.map { e -> c(e) }) } + Row(
+            listOf(
+                Key(KeyType.LETTERS, "abc", width = 1.3f),
+                Key(KeyType.SPACE, " ", " ", width = 6.2f),
+                deleteKey.copy(width = 1.2f),
+                Key(KeyType.ENTER, "⏎", "\n", width = 1.3f),
+            )
+        )
+    )
 }

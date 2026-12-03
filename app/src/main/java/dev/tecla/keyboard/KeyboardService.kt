@@ -1,11 +1,13 @@
 package dev.tecla.keyboard
 
+import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import dev.tecla.engine.DecodeResult
 import dev.tecla.engine.Decoder
@@ -35,13 +37,17 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener, SuggestionB
     private var suggestionBar: SuggestionBar? = null
 
     private var language = Language.ES
-    private var symbolsMode = false
+    private enum class Mode { LETTERS, SYMBOLS, MORE_SYMBOLS, EMOJI }
+    private var mode = Mode.LETTERS
+    private val symbolsMode: Boolean get() = mode != Mode.LETTERS
     private var shift = ShiftState.OFF
     private var lastShiftTapTime = 0L
 
     private val layouts = HashMap<Language, KeyboardLayout>()
     private val decoders = HashMap<Language, Decoder>()
     private val symbolsLayout by lazy { Layouts.symbols() }
+    private val moreSymbolsLayout by lazy { Layouts.moreSymbols() }
+    private val emojiLayout by lazy { Layouts.emoji() }
 
     // The word being typed.
     private val typed = StringBuilder()
@@ -74,7 +80,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener, SuggestionB
     }
 
     override fun onCreateInputView(): View {
-        val theme = KeyboardTheme.from(this)
+        val theme = KeyboardTheme.from(this, prefs.theme)
         val bar = SuggestionBar(this, theme).also { it.listener = this }
         val keys = KeyboardView(this, theme).also { it.listener = this }
         suggestionBar = bar
@@ -115,19 +121,20 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener, SuggestionB
         learningEnabled = !isPassword && (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) == 0
         autoCapEnabled = prefs.autoCapitalize && isText &&
             (inputType and (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)) != 0
-        symbolsMode = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
+        mode = if (cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME) Mode.SYMBOLS else Mode.LETTERS
 
         if (language !in prefs.enabledLanguages) language = prefs.language
         dictionaries.load(language) { refreshSuggestions() }
 
         keyboardView?.apply {
-            val theme = KeyboardTheme.from(this@KeyboardService)
+            val theme = KeyboardTheme.from(this@KeyboardService, prefs.theme)
             setTheme(theme)
             suggestionBar?.setTheme(theme)
             rowHeightPx = prefs.size.rowHeightDp * resources.displayMetrics.density
             hapticsEnabled = prefs.vibrate
             soundEnabled = prefs.sound
             enterLabel = enterLabelFor(info)
+            autocorrectOff = !correctionEnabled
         }
         shift = ShiftState.OFF
         applyLayout()
@@ -165,14 +172,19 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener, SuggestionB
     // --- Layout -----------------------------------------------------------------------------------
 
     private fun currentLayout(): KeyboardLayout =
-        if (symbolsMode) symbolsLayout else layouts.getOrPut(language) { Layouts.letters(language) }
+        when (mode) {
+            Mode.LETTERS -> layouts.getOrPut(language) { Layouts.letters(language) }
+            Mode.SYMBOLS -> symbolsLayout
+            Mode.MORE_SYMBOLS -> moreSymbolsLayout
+            Mode.EMOJI -> emojiLayout
+        }
 
     private fun decoder(): Decoder = decoders.getOrPut(language) { Decoder(layouts.getOrPut(language) { Layouts.letters(language) }) }
 
     private fun applyLayout() {
         keyboardView?.apply {
             keyboardLayout = currentLayout()
-            spaceLabel = if (symbolsMode) "" else language.displayName
+            spaceSegments = spaceLabel()
             shiftState = shift
         }
     }
@@ -198,9 +210,11 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener, SuggestionB
             KeyType.ENTER -> onEnter()
             KeyType.SHIFT -> onShift()
             KeyType.DELETE -> onDeleteKey()
-            KeyType.SYMBOLS -> { symbolsMode = true; applyLayout() }
-            KeyType.LETTERS -> { symbolsMode = false; applyLayout(); updateAutoShift() }
-            KeyType.LANGUAGE -> switchLanguage()
+            KeyType.SYMBOLS -> setMode(Mode.SYMBOLS)
+            KeyType.MORE_SYMBOLS -> setMode(Mode.MORE_SYMBOLS)
+            KeyType.EMOJI -> setMode(Mode.EMOJI)
+            KeyType.LETTERS -> setMode(Mode.LETTERS)
+            KeyType.VOICE -> switchToVoiceInput()
         }
     }
 
@@ -208,7 +222,10 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener, SuggestionB
         onCharacter(text, Tap(key.centerX, key.centerY, text.lowercase().first()))
     }
 
-    override fun onSwipe(direction: KeyboardView.Swipe) {
+    override fun onSwipe(direction: KeyboardView.Swipe, onSpace: Boolean) {
+        // On the space bar, left/right changes language (the ◀ ▶ arrows).
+        if (onSpace && direction == KeyboardView.Swipe.RIGHT) { switchLanguage(prefs.nextLanguage(language)); return }
+        if (onSpace && direction == KeyboardView.Swipe.LEFT) { switchLanguage(prefs.previousLanguage(language)); return }
         when (direction) {
             KeyboardView.Swipe.RIGHT -> onSpace()
             KeyboardView.Swipe.LEFT -> deleteWord()
@@ -282,7 +299,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener, SuggestionB
         val addSpace = afterWord && !symbolsMode
         ic.commitText(if (addSpace) "$p " else p, 1)
         autoSpace = addSpace
-        lastCommit = null
+        // Swipe down/up right after a punctuation mark changes it (. → , → ? → ! …), like Fleksy.
+        lastCommit = if (afterWord) punctuationChoice(p, addSpace) else null
         updateAutoShift()
         refreshSuggestions()
     }
@@ -297,7 +315,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener, SuggestionB
             ic.deleteSurroundingText(1, 0)
             ic.commitText(". ", 1)
             autoSpace = true
-            lastCommit = null
+            lastCommit = punctuationChoice(".", withSpace = true)
         } else {
             ic.commitText(" ", 1)
             autoSpace = false
@@ -411,14 +429,63 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener, SuggestionB
         setShift(if (caps) ShiftState.ONCE else ShiftState.OFF)
     }
 
-    private fun switchLanguage() {
+    private fun setMode(newMode: Mode) {
+        mode = newMode
+        applyLayout()
+        updateAutoShift()
+    }
+
+    private fun switchLanguage(newLanguage: Language) {
+        if (newLanguage == language) return
         finishWord(correct = false)
         lastCommit = null
-        language = prefs.nextLanguage(language)
+        language = newLanguage
         prefs.language = language
         applyLayout()
         dictionaries.load(language) { refreshSuggestions() }
         suggestionBar?.showMessage(language.displayName)
+    }
+
+    /** "◀ EN · ES · CA ▶": previous, current and next language. */
+    private fun spaceLabel(): List<Pair<String, Boolean>> {
+        val enabled = prefs.enabledLanguages
+        if (mode == Mode.EMOJI || enabled.size <= 1) return listOf(language.shortLabel to true)
+        val names = if (enabled.size == 2) {
+            listOf(language to true, prefs.nextLanguage(language) to false)
+        } else {
+            listOf(prefs.previousLanguage(language) to false, language to true, prefs.nextLanguage(language) to false)
+        }
+        val out = ArrayList<Pair<String, Boolean>>()
+        out += "◀   " to false
+        names.forEachIndexed { i, (lang, current) ->
+            if (i > 0) out += " · " to false
+            out += lang.shortLabel to current
+        }
+        out += "   ▶" to false
+        return out
+    }
+
+    /** Opens the voice typing keyboard (e.g. Google voice typing), if there is one. */
+    private fun switchToVoiceInput() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        for (imi in imm.enabledInputMethodList) {
+            for (subtype in imm.getEnabledInputMethodSubtypeList(imi, true)) {
+                if (subtype.mode == "voice") {
+                    switchInputMethod(imi.id, subtype)
+                    return
+                }
+            }
+        }
+        suggestionBar?.showMessage("No hay dictado por voz activado")
+    }
+
+    override fun onMenu() {
+        startActivity(Intent(this, SetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun punctuationChoice(p: String, withSpace: Boolean): LastCommit {
+        val options = listOf(p) + PUNCTUATION_CYCLE.filter { it != p }
+        return LastCommit(options, 0, verbatim = "", withSpace = withSpace)
     }
 
     // --- Words and suggestions --------------------------------------------------------------------
@@ -529,7 +596,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener, SuggestionB
     /** Shows what was typed in «quotes» when it is not a dictionary word. */
     private fun labelsFor(options: List<String>): List<String> {
         val lexicon = dictionaries.get(language)
-        return options.mapIndexed { i, w -> if (i == 0 && lexicon != null && !lexicon.contains(w.lowercase())) "«$w»" else w }
+        return options.mapIndexed { i, w -> if (i == 0 && lexicon != null && w.any { it.isLetter() } && !lexicon.contains(w.lowercase())) "«$w»" else w }
     }
 
     private fun resetWord() {
@@ -543,6 +610,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener, SuggestionB
         private const val DOUBLE_TAP_MS = 350L
         private const val MAX_WORD_LOOKBACK = 64
         private const val SENTENCE_PUNCTUATION = ".,?!:;"
+        private val PUNCTUATION_CYCLE = listOf(".", ",", "?", "!", ":", ";")
 
         private val PASSWORD_VARIATIONS = setOf(
             InputType.TYPE_TEXT_VARIATION_PASSWORD,

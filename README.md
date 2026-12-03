@@ -9,6 +9,8 @@ Teclado para Android inspirado en cómo funcionaba Fleksy: autocorrección muy t
   - Deslizar ← : borra la palabra. Si mantienes el dedo, sigue borrando.
   - Deslizar ↓ / ↑ : cambia entre las sugerencias.
   - Deslizar ↑ sobre lo que escribiste: lo añade al diccionario.
+  - Deslizar ↓ / ↑ justo después de un signo: lo cambia (. , ? ! : ;).
+  - Deslizar ← / → sobre la barra espaciadora: cambia de idioma.
 - **Acentos:** mantén pulsada una tecla (á, à, ç, ñ, l·l…).
 - **Privacidad:** no tiene permiso de Internet, así que nada sale del móvil.
 

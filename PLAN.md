@@ -158,7 +158,11 @@ Tareas:
 - [x] Fase 3 (primera versión): decodificador espacial + frecuencias con tolerancia a una letra de más o de menos y acentos automáticos. ~1 ms por palabra; tests con los diccionarios reales.
 - [x] Fase 4 (básico): aprende las palabras que usas y añade palabras nuevas con swipe ↑.
 - [ ] Probar en el móvil y ajustar la sensación (umbral de swipe, tamaños, pesos de la corrección).
-- [ ] Clavar la distribución de teclas de Fleksy (pendiente: una captura de pantalla).
+- [x] Distribución de teclas y aspecto copiados de las capturas de Fleksy:
+  - Letras sin fondo sobre franjas claras; ⇧ y ⌫ del mismo ancho que una letra; fila inferior 123 · emoji · espacio · . · ⏎.
+  - Dos páginas de símbolos; `•••` y sugerencias en píldoras arriba; burbuja turquesa al pulsar.
+  - Idioma deslizando sobre la barra espaciadora (◀ EN · ES · CA ▶).
+- [ ] Panel de emojis completo (ahora es una página con 24 emojis frecuentes).
 - [ ] Contracciones del inglés (*don't*, *I'm*) y palabras catalanas con `l·l` (*col·legi*), que no están en las listas de frecuencias.
 - [ ] Bigramas (contexto de la palabra anterior).
 - [ ] Fases 5 y 6.
